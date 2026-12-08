@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { db, schema } from '@/db';
+import { uploadDir } from '@/db/url';
 import { handle, HttpError } from '@/lib/http';
 import { requireUser } from '@/lib/session';
 import type { FileRef } from '@/lib/types';
 
 const MAX = 15 * 1024 * 1024;
-const UPLOAD_DIR = path.resolve('data/uploads');
+const UPLOAD_DIR = path.resolve(uploadDir());
 
 /** Stores an attachment or voice note on disk. In production point this at S3/R2 with signed URLs. */
 export const POST = handle(async (req: Request) => {
