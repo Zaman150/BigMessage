@@ -11,6 +11,8 @@ export const users = sqliteTable('users', {
   role: text('role').notNull(),
   tag: text('tag'),
   kind: text('kind', { enum: ['human', 'bot', 'ai'] }).notNull().default('human'),
+  /** Workspace permission. Admins and managers can remove anyone's message and read the audit log. */
+  access: text('access', { enum: ['admin', 'manager', 'member'] }).notNull().default('member'),
 });
 
 /** CRM records. In the real product these come from the CRM's own tables. */
@@ -63,7 +65,7 @@ export const messages = sqliteTable(
     channelId: text('channel_id').notNull().references(() => channels.id, { onDelete: 'cascade' }),
     authorId: text('author_id').notNull().references(() => users.id),
     parentId: text('parent_id'), // thread replies point at their parent
-    kind: text('kind', { enum: ['text', 'stage', 'ask'] }).notNull().default('text'),
+    kind: text('kind', { enum: ['text', 'stage', 'ask', 'call'] }).notNull().default('text'),
     body: text('body').notNull().default(''),
     meta: text('meta', { mode: 'json' }).$type<MessageMeta>().notNull().default({}),
     marks: text('marks', { mode: 'json' }).$type<Mark[]>().notNull().default([]),
@@ -129,6 +131,55 @@ export const files = sqliteTable('files', {
   uploadedById: text('uploaded_by_id').notNull().references(() => users.id),
   createdAt: integer('created_at', { mode: 'number' }).notNull(),
 });
+
+/**
+ * Audit trail: one row per edit, delete or restore of a message, with the text before and after.
+ * Rows are never updated or deleted by the app.
+ */
+export const messageEvents = sqliteTable(
+  'message_events',
+  {
+    id: text('id').primaryKey(),
+    messageId: text('message_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    authorId: text('author_id').notNull(), // who wrote the message
+    actorId: text('actor_id').notNull(), // who edited / deleted / restored it
+    action: text('action', { enum: ['edit', 'delete', 'restore'] }).notNull(),
+    before: text('before').notNull().default(''),
+    after: text('after'),
+    createdAt: integer('created_at', { mode: 'number' }).notNull(),
+  },
+  t => [index('message_events_time_idx').on(t.createdAt), index('message_events_message_idx').on(t.messageId)],
+);
+
+/** Audio and video calls. A call belongs to one chat; its announcement is a message of kind 'call'. */
+export const calls = sqliteTable(
+  'calls',
+  {
+    id: text('id').primaryKey(),
+    channelId: text('channel_id').notNull().references(() => channels.id, { onDelete: 'cascade' }),
+    startedById: text('started_by_id').notNull().references(() => users.id),
+    media: text('media', { enum: ['audio', 'video'] }).notNull(),
+    messageId: text('message_id').notNull(),
+    startedAt: integer('started_at', { mode: 'number' }).notNull(),
+    endedAt: integer('ended_at', { mode: 'number' }),
+  },
+  t => [index('calls_channel_idx').on(t.channelId, t.endedAt)],
+);
+
+/** Who is in a call. tabId identifies the browser tab, so the same person can't be in twice. */
+export const callParticipants = sqliteTable(
+  'call_participants',
+  {
+    callId: text('call_id').notNull().references(() => calls.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull().references(() => users.id),
+    tabId: text('tab_id').notNull(),
+    joinedAt: integer('joined_at', { mode: 'number' }).notNull(),
+    lastSeenAt: integer('last_seen_at', { mode: 'number' }).notNull(),
+    leftAt: integer('left_at', { mode: 'number' }),
+  },
+  t => [primaryKey({ columns: [t.callId, t.userId] })],
+);
 
 export type User = typeof users.$inferSelect;
 export type CrmRecord = typeof records.$inferSelect;

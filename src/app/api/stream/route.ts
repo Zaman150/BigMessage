@@ -35,6 +35,8 @@ export async function GET(req: Request) {
             if (e.onlyUserId && e.onlyUserId !== userId) return;
             if (!(await canAccess(userId, e.channelId))) return;
           }
+          if (e.type === 'rtc' && e.toUser !== userId) return;
+          if (e.type === 'call' && !(await canAccess(userId, e.channelId))) return;
           if (e.type === 'typing') {
             if (e.userId === userId || !(await canAccess(userId, e.channelId))) return;
           }

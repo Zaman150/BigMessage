@@ -94,7 +94,7 @@ export default function SidePanel({ mode, ch, L, thread, onClose, onReply, onRec
 
   const about =
     ch.kind === 'channel' ? ch.topic || 'No topic yet.'
-    : ch.kind === 'record' ? `Everyone who can see this ${L.records.get(ch.recordId!)?.type ?? 'record'} in the CRM is in this room. Messages stay internal.`
+    : ch.kind === 'record' ? `Everyone who can see this ${L.records.get(ch.recordId!)?.type ?? 'record'} in the CRM is in this chat. Messages stay internal.`
     : ch.kind === 'dm' ? 'Direct message. Only the two of you can see it.'
     : 'Group message. Only these members can see it.';
   return (

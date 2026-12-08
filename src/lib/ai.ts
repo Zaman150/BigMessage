@@ -29,7 +29,9 @@ async function context(channelId: string, userId: string) {
     .orderBy(asc(messages.createdAt));
   const name = (id: string) => (id === userId ? 'you' : people.get(id)?.first ?? 'Someone');
   const describe = (m: (typeof rows)[number]) =>
-    m.kind === 'stage' && m.meta.stage ? `stage moved ${m.meta.stage.from} → ${m.meta.stage.to}` : clean(m.body || m.marks.map(x => x.text).join(' · '));
+    m.kind === 'stage' && m.meta.stage ? `stage moved ${m.meta.stage.from} → ${m.meta.stage.to}`
+      : m.kind === 'call' && m.meta.call ? `started a ${m.meta.call.media} call`
+      : clean(m.body || m.marks.map(x => x.text).join(' · '));
   return { ch, record, openTasks, rows, people, name, describe };
 }
 

@@ -36,7 +36,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
       return { toast: 'Task created from message' };
     }
     case 'log': {
-      if (!record) throw new HttpError(400, 'Log to record works in record rooms');
+      if (!record) throw new HttpError(400, 'Log to record works in deal and client chats');
       if (message.marks.some(m => m.icon === 'log')) return { toast: 'Already logged to this record' };
       await db.insert(schema.notes).values({ id: crypto.randomUUID(), recordId: record.id, authorId: me, body: plain, messageId: id, createdAt: Date.now() });
       await addMark({ icon: 'log', text: `Logged to ${record.name} timeline` });

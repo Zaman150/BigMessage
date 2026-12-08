@@ -11,7 +11,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3100 and pick a teammate to sign in as. To see live delivery, sign in as someone else in a second browser or a private window.
+Open http://localhost:3100 and pick a teammate to sign in as. To see live delivery and calls, open http://127.0.0.1:3100 in another tab and sign in as someone else (it keeps its own sign-in), or use a private window.
+
+Ayesha is an **admin** and Bilal is a **manager**, so they can open the message audit log. Everyone else is a member.
 
 `npm run dev` creates `data/bigmouth.db` and loads sample data the first time. To start over: `npm run db:reset`.
 
@@ -21,7 +23,9 @@ Copy `.env.example` to `.env.local` to change the database URL, the session secr
 
 | Area | What works |
 |---|---|
-| Chats | Public/private channels, DMs, group DMs, **record rooms** (one per deal / contact / company) |
+| Chats | Public/private channels, DMs, group DMs, **Deals & clients** chats (one per deal, contact or company in the CRM) |
+| Calls | **Audio and video calls** in any chat, with mute, camera on/off, screen share and a speaking indicator. DMs and groups ring the other people. The chat shows a live card with a Join button, then a summary (length, who joined) |
+| Audit trail | Every edit, delete and restore is recorded with the text before and after. Admins and managers get a **Message audit log** (filters, word-level diff, restore, CSV export) and can see any message's edit history. They can also remove other people's messages |
 | Messages | Threads, @mentions, reactions, edit (↑ to edit your last message), delete with undo, save |
 | Files | Attachments and **voice notes** (browser mic), stored on disk and only served to people who can see them |
 | CRM links | `#Northwind` turns into a record link plus a card. The record snapshot sits in the side panel, and deal stage can be changed there |
@@ -47,7 +51,11 @@ src/
       channels/[id]/read     mark read
       channels/[id]/typing   typing indicator
       channels/[id]/summary  AI summary
-      messages/[id]          edit · delete · restore
+      messages/[id]          edit · delete · restore (all logged)
+      messages/[id]/history  edit history of one message
+      audit                  audit log, ?format=csv to export
+      channels/[id]/calls    start a call
+      calls/[id]/…           join · leave · heartbeat · signal (WebRTC handshake)
       messages/[id]/replies  thread
       messages/[id]/reactions
       messages/[id]/actions  task · log · remind · save
@@ -56,11 +64,15 @@ src/
       automations/post       workflow "Post to team chat" step
   components/                ChatApp, Sidebar, MessageItem, Composer, SidePanel, Modals, Login
   db/                        schema.ts, seed.ts, migrate.ts
-  lib/                       queries (access rules), commands, ai, events (pub/sub), session
+  lib/                       queries (access rules), commands, ai, events (pub/sub), session, calls, audit
 drizzle/                     SQL migrations (npm run db:generate after editing schema.ts)
 ```
 
-**Access rule:** you can see a chat if you're a member, or if it's a public channel. Record-room membership should mirror who can see that record in the CRM. Every API route checks this, and so does the live stream before it sends you an event.
+**Access rule:** you can see a chat if you're a member, or if it's a public channel. Membership of a deal or client chat should mirror who can see that record in the CRM. Every API route checks this, and so does the live stream before it sends you an event.
+
+**Roles:** `users.access` is `admin`, `manager` or `member`. Members edit and delete their own messages. Managers can also remove anyone's message in chats they can open, and read the audit log for those chats. Admins can do that everywhere, including private chats and DMs they aren't in. Audit rows (`message_events`) are only ever inserted, never changed.
+
+**Calls:** audio and video go straight between browsers over WebRTC; the server only tracks who is in each call and relays the connection handshake over the live stream. Each person connects to every other person, which works well for up to about 6 people.
 
 ### Post from a CRM workflow
 
@@ -79,3 +91,5 @@ curl -X POST http://localhost:3100/api/automations/post \
 - **Files:** `api/uploads` writes to `data/uploads`. Point it at S3/R2 with signed URLs.
 - **AI:** `src/lib/ai.ts` is rule-based, so it runs without API keys. Replace its three functions with a model call. It already gathers the messages, record and tasks a prompt needs.
 - **Search:** uses `LIKE`. Use SQLite FTS5 or OpenSearch at scale.
+- **Calls:** add a TURN server (`TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`) so people behind strict office firewalls can connect. Without one, roughly 1 in 10 connections fail. For calls bigger than ~6 people or recording, move media to an SFU such as LiveKit; the call tables and UI stay the same.
+- **Roles:** point `users.access` at the CRM's own roles.

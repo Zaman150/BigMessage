@@ -12,7 +12,7 @@ export default async function Page() {
   const userId = await getSessionUserId();
   if (!userId) {
     const people = await db.select().from(schema.users).where(eq(schema.users.kind, 'human'));
-    return <Login people={people.map(p => ({ id: p.id, name: p.name, initials: p.initials, color: p.color, role: p.role }))} />;
+    return <Login people={people.map(p => ({ id: p.id, name: p.name, initials: p.initials, color: p.color, role: p.role, access: p.access }))} />;
   }
   return <ChatApp meId={userId} />;
 }

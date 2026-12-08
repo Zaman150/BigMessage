@@ -6,7 +6,12 @@ export type MessageMeta = {
   stage?: { from: string; to: string; by: string };
   card?: string; // record id rendered as a card
   files?: FileRef[];
+  call?: { id: string; media: CallMedia; endedAt?: number; participants?: string[] };
 };
+
+export type Access = 'admin' | 'manager' | 'member';
+export const canModerate = (a: Access | undefined) => a === 'admin' || a === 'manager';
+export type CallMedia = 'audio' | 'video';
 
 export type UserDTO = {
   id: string;
@@ -17,6 +22,7 @@ export type UserDTO = {
   role: string;
   tag: string | null;
   kind: 'human' | 'bot' | 'ai';
+  access: Access;
   online: boolean;
 };
 
@@ -61,7 +67,7 @@ export type MessageDTO = {
   channelId: string;
   authorId: string;
   parentId: string | null;
-  kind: 'text' | 'stage' | 'ask';
+  kind: 'text' | 'stage' | 'ask' | 'call';
   body: string;
   meta: MessageMeta;
   marks: Mark[];
@@ -79,8 +85,45 @@ export type Bootstrap = {
   users: UserDTO[];
   records: RecordDTO[];
   channels: ChannelDTO[];
+  calls: CallDTO[];
   savedCount: number;
 };
+
+/** A call that is still going on, in a chat the user can see. */
+export type CallDTO = {
+  id: string;
+  channelId: string;
+  media: CallMedia;
+  startedById: string;
+  startedAt: number;
+  participants: string[];
+};
+
+export type AuditEntry = {
+  id: string;
+  action: 'edit' | 'delete' | 'restore';
+  at: number;
+  actorId: string;
+  authorId: string;
+  messageId: string;
+  parentId: string | null;
+  channelId: string;
+  chat: string; // readable chat name, worked out on the server (admins can see chats they aren't in)
+  before: string;
+  after: string | null;
+  deletedNow: boolean; // the message is currently deleted
+};
+
+export type MessageHistory = {
+  message: { id: string; authorId: string; body: string; createdAt: number; deletedAt: number | null };
+  events: AuditEntry[];
+};
+
+/** WebRTC signalling payload, relayed between two tabs in the same call. */
+export type RtcSignal =
+  | { kind: 'offer' | 'answer'; sdp: string }
+  | { kind: 'ice'; candidate: RTCIceCandidateInit }
+  | { kind: 'state'; mic: boolean; cam: boolean; screen: boolean };
 
 export type ChannelMessages = { messages: MessageDTO[]; catchup: string | null };
 
@@ -91,6 +134,8 @@ export type StreamEvent =
   | { type: 'typing'; channelId: string; userId: string }
   | { type: 'channels' }
   | { type: 'presence'; userId: string; online: boolean }
-  | { type: 'hello'; userId: string };
+  | { type: 'hello'; userId: string }
+  | { type: 'call'; channelId: string; callId: string; action: 'start' | 'join' | 'leave' | 'end'; userId: string; tabId?: string; media: CallMedia }
+  | { type: 'rtc'; callId: string; fromUser: string; fromTab: string; toUser: string; toTab: string; signal: RtcSignal };
 
 export const STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const;

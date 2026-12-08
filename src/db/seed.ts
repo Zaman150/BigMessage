@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { db, schema } from './index';
 import type { Mark, MessageMeta } from './schema';
 
@@ -11,8 +12,8 @@ export async function seed() {
 
   await db.insert(schema.users).values([
     { id: 'u-sam', name: 'Sam Lee', first: 'Sam', initials: 'SL', color: '#b8f35a', role: 'Account Executive' },
-    { id: 'u-ayesha', name: 'Ayesha Khan', first: 'Ayesha', initials: 'AK', color: '#f5c26b', role: 'Head of Sales' },
-    { id: 'u-bilal', name: 'Bilal Raza', first: 'Bilal', initials: 'BR', color: '#7cc4ff', role: 'Account Executive' },
+    { id: 'u-ayesha', name: 'Ayesha Khan', first: 'Ayesha', initials: 'AK', color: '#f5c26b', role: 'Head of Sales', access: 'admin' },
+    { id: 'u-bilal', name: 'Bilal Raza', first: 'Bilal', initials: 'BR', color: '#7cc4ff', role: 'Account Executive', access: 'manager' },
     { id: 'u-fatima', name: 'Fatima N.', first: 'Fatima', initials: 'FN', color: '#c4a7ff', role: 'Finance', tag: 'Finance' },
     { id: 'u-omar', name: 'Omar Malik', first: 'Omar', initials: 'OM', color: '#ff9f7a', role: 'Solutions Engineer' },
     { id: 'bot', name: 'BigMouth Automations', first: 'Automations', initials: 'BM', color: '#2a3330', role: 'Workflow bot', kind: 'bot' },
@@ -79,14 +80,14 @@ export async function seed() {
     // #wins
     { channel: 'wins', author: 'bot', at: ago(60 * 20), body: 'Deal won · **Acme Retail** · $12,400 · owner Ayesha Khan', react: { '🎉': ['u-bilal', 'u-fatima', 'u-omar', 'u-sam'] } },
     { channel: 'wins', author: 'bot', at: ago(200), body: 'Deal won · **Brightline Co** · $8,900 · owner Bilal Raza', react: { '🎉': ['u-ayesha'] } },
-    // Northwind record room
+    // Northwind deal chat
     { channel: 'rr-northwind', author: 'bot', at: ago(190), kind: 'stage', meta: { stage: { from: 'Proposal', to: 'Negotiation', by: 'u-bilal' } } },
     { channel: 'rr-northwind', author: 'u-bilal', at: ago(185), id: 'msg-12pct', body: '@Ayesha can we go to 12% off if they sign annual? They are comparing us with two other CRMs.', react: { '👍': ['u-ayesha', 'u-omar'], '👀': ['u-fatima'] } },
     { channel: 'rr-northwind', author: 'u-ayesha', at: ago(178), parent: 'msg-12pct', body: 'Max 10%. Anything above needs finance.' },
     { channel: 'rr-northwind', author: 'u-fatima', at: ago(170), parent: 'msg-12pct', body: 'Agree with 10%. Make it annual prepay.' },
     { channel: 'rr-northwind', author: 'u-bilal', at: ago(159), parent: 'msg-12pct', body: 'Done, updating the quote.', marks: [{ icon: 'check', text: 'Task created · **Send revised quote** · due Wed' }] },
     { channel: 'rr-northwind', author: 'u-ayesha', at: ago(150), body: 'Approved up to 10%. Looping in their champion so you have context:', meta: { card: 'r-sara' } },
-    { channel: 'rr-northwind', author: 'u-sam', at: ago(95), body: 'Call done. They want the auto-renew clause softened before signing. I will send the redline by tomorrow.' },
+    { channel: 'rr-northwind', author: 'u-sam', at: ago(95), id: 'msg-redline', body: 'Call done. They want the auto-renew clause softened before signing. I will send the redline by tomorrow.' },
     // Sara Kim
     { channel: 'rr-sara', author: 'u-ayesha', at: ago(60 * 21), body: 'Sara prefers calls before 11am her time. Noting it here so we all see it.', marks: [{ icon: 'note', text: 'Saved as a note on Sara Kim' }] },
     { channel: 'rr-sara', author: 'bot', at: ago(120), body: 'Email opened · “Northwind renewal — revised terms” · by Sara Kim' },
@@ -96,7 +97,7 @@ export async function seed() {
     // DMs
     { channel: 'dm-sam-ayesha', author: 'u-ayesha', at: ago(220), body: 'Can you own the auto-renew redline on #Northwind? Legal is slammed this week.' },
     { channel: 'dm-sam-ayesha', author: 'u-sam', at: ago(214), body: 'Yes, on it. I’ll have it to you tomorrow morning.' },
-    { channel: 'dm-sam-bilal', author: 'u-bilal', at: ago(60), body: 'Quote v2 is in the deal room.' },
+    { channel: 'dm-sam-bilal', author: 'u-bilal', at: ago(60), body: 'Quote v2 is in the deal chat.' },
     { channel: 'dm-sam-bilal', author: 'u-bilal', at: ago(59), body: '@Sam can you check the discount line before I send it?' },
     { channel: 'grp-ops', author: 'u-omar', at: ago(85), body: 'Moving the CRM data import to Thursday night so it doesn’t hit pipeline review.' },
   ];
@@ -124,5 +125,33 @@ export async function seed() {
   await db.insert(schema.tasks).values([
     { id: 'task-redline', title: 'Legal review of the auto-renew clause', dueAt: tomorrow9.getTime(), assigneeId: 'u-sam', createdById: 'u-ayesha', recordId: 'r-northwind', createdAt: ago(220) },
     { id: 'task-quote', title: 'Send revised quote', dueAt: now + 2 * DAY, assigneeId: 'u-bilal', createdById: 'u-bilal', recordId: 'r-northwind', messageId: 'msg-12pct', createdAt: ago(159) },
+  ]);
+
+  // A finished video call in the Northwind room.
+  const callStart = ago(176);
+  const callEnd = callStart + 18 * MIN;
+  await db.insert(schema.messages).values({
+    id: 'msg-call-1', channelId: 'rr-northwind', authorId: 'u-bilal', kind: 'call', body: '', createdAt: callStart,
+    meta: { call: { id: 'call-1', media: 'video', endedAt: callEnd, participants: ['u-bilal', 'u-ayesha', 'u-fatima'] } },
+  });
+  await db.insert(schema.calls).values({ id: 'call-1', channelId: 'rr-northwind', startedById: 'u-bilal', media: 'video', messageId: 'msg-call-1', startedAt: callStart, endedAt: callEnd });
+  await db.insert(schema.callParticipants).values([
+    { callId: 'call-1', userId: 'u-bilal', tabId: 'seed', joinedAt: callStart, lastSeenAt: callEnd, leftAt: callEnd },
+    { callId: 'call-1', userId: 'u-ayesha', tabId: 'seed', joinedAt: callStart + MIN, lastSeenAt: callEnd, leftAt: callEnd },
+    { callId: 'call-1', userId: 'u-fatima', tabId: 'seed', joinedAt: callStart + 4 * MIN, lastSeenAt: callEnd - 3 * MIN, leftAt: callEnd - 3 * MIN },
+  ]);
+
+  // Audit trail examples: an edit by Sam, and a message an admin removed.
+  await db.update(schema.messages).set({ editedAt: ago(90) }).where(eq(schema.messages.id, 'msg-redline'));
+  await db.insert(schema.messages).values({
+    id: 'msg-removed', channelId: 'sales-floor', authorId: 'u-omar', body: 'Initech’s budget looks tiny. Honestly not worth a demo.', createdAt: ago(233), deletedAt: ago(231),
+  });
+  await db.insert(schema.messageEvents).values([
+    {
+      id: 'ev-1', messageId: 'msg-redline', channelId: 'rr-northwind', authorId: 'u-sam', actorId: 'u-sam', action: 'edit', createdAt: ago(90),
+      before: 'Call done. They want the auto-renew clause removed before signing. I will send the redline by Friday.',
+      after: 'Call done. They want the auto-renew clause softened before signing. I will send the redline by tomorrow.',
+    },
+    { id: 'ev-2', messageId: 'msg-removed', channelId: 'sales-floor', authorId: 'u-omar', actorId: 'u-ayesha', action: 'delete', createdAt: ago(231), before: 'Initech’s budget looks tiny. Honestly not worth a demo.' },
   ]);
 }
