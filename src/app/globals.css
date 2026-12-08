@@ -340,6 +340,36 @@ button.edited.link:hover{color:var(--text)}
 .modal h2{display:flex;align-items:center;gap:8px}
 .hist-now{display:flex;flex-direction:column;gap:6px}
 
+/* deal & contact rooms */
+.nav.ghost{color:var(--faint);font-size:13px}
+.nav.ghost:hover{color:var(--accent)}
+.room-btn{gap:6px;color:var(--accent);border-color:var(--accent-line);background:var(--accent-wash)}
+.room-btn:hover{background:var(--accent-bg);border-color:var(--accent)}
+.room-btn.start{color:var(--text-3);border-color:var(--border);background:var(--raised)}
+.room-btn.start:hover{color:var(--accent);border-color:var(--accent-line)}
+.room-btn.icon{width:32px;padding:0;justify-content:center;flex-shrink:0}
+.rec-modal{max-width:520px;max-height:calc(100dvh - 32px);overflow:auto}
+.modal label.search{flex-direction:row;color:var(--faint)}
+.rec-head{display:flex;align-items:flex-start;gap:10px}
+.rec-head .tag{margin-top:5px}
+.rec-head .info{flex:1;min-width:0}
+.rec-head .s,.rec-room .s,.rec-row .s{font-size:12px;color:var(--faint)}
+.rec-room{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;border:1px solid var(--accent-line-2);background:var(--accent-wash)}
+.rec-list{display:flex;flex-direction:column;gap:4px;min-height:120px}
+.rec-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid transparent;cursor:pointer}
+.rec-row:hover,.rec-row:focus-visible{background:var(--hover);border-color:var(--line-2)}
+.rec-row .info{flex:1;min-width:0}
+.rec-row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-avs{display:flex}
+.rec-avs .av{margin-left:-6px;border:2px solid var(--panel)}
+.rec-none{width:32px}
+.rec-people{display:flex;flex-direction:column;gap:10px;font-size:13px}
+.rec-people .member .s{font-size:12px;color:var(--faint)}
+.rec-follow{display:flex;gap:6px;flex-wrap:wrap}
+.field-sm{height:32px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);padding:0 8px;font-size:12px}
+.rec-note{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+.rec-note textarea.field{height:auto;padding:8px 10px;resize:vertical;font-size:13px;line-height:1.45}
+
 /* responsive */
 @media (max-width:1180px){
   .panel{position:fixed;right:0;top:0;bottom:0;z-index:40;box-shadow:-20px 0 40px rgba(0,0,0,.4);max-width:100vw}
