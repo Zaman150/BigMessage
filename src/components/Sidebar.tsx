@@ -1,14 +1,17 @@
 'use client';
 import { forwardRef } from 'react';
-import type { ChannelDTO } from '@/lib/types';
-import { Lock, Logout, Plus, Search } from './Icons';
+import type { CallDTO, ChannelDTO } from '@/lib/types';
+import { Lock, Logout, Phone, Plus, Search, Shield, Video } from './Icons';
 import { Avatar, convName, TAG, type Lookup } from './util';
 
 type Props = {
   L: Lookup;
   channels: ChannelDTO[];
   active: string | null;
-  view: 'chat' | 'search' | 'saved';
+  view: 'chat' | 'search' | 'saved' | 'audit';
+  calls: CallDTO[];
+  canAudit: boolean;
+  onAudit: () => void;
   filter: 'unread' | 'mentions' | null;
   query: string;
   savedCount: number;
@@ -43,10 +46,11 @@ const Sidebar = forwardRef<HTMLInputElement, Props>(function Sidebar(p, searchRe
     (p.filter !== 'unread' || c.unread > 0) && (p.filter !== 'mentions' || c.mentions > 0) && (!q || convName(c, L).toLowerCase().includes(q));
   const groups: [string, ChannelDTO[], (() => void) | null][] = [
     ['Channels', channels.filter(c => c.kind === 'channel'), p.onNewChannel],
-    ['Record rooms', channels.filter(c => c.kind === 'record'), null],
+    ['Deals & clients', channels.filter(c => c.kind === 'record'), null],
     ['Direct messages', channels.filter(c => c.kind === 'dm' || c.kind === 'group'), p.onNewDm],
   ];
   const me = L.users.get(L.me);
+  const liveIn = new Map(p.calls.map(c => [c.channelId, c.media]));
   let any = false;
 
   return (
@@ -91,7 +95,8 @@ const Sidebar = forwardRef<HTMLInputElement, Props>(function Sidebar(p, searchRe
                   <button key={c.id} className={`nav${sel ? ' sel' : ''}${c.unread ? ' unread' : ''}`} aria-current={sel || undefined} onClick={() => p.onOpen(c.id)}>
                     <ConvIcon c={c} L={L} />
                     <span className="name">{convName(c, L)}</span>
-                    {c.unread > 0 ? <span className={`badge${c.mentions ? ' at' : ''}`}>{c.mentions ? '@' : ''}{c.unread}</span>
+                    {liveIn.has(c.id) ? <span className="live-mini" title="Call in progress">{liveIn.get(c.id) === 'video' ? <Video size={12} /> : <Phone size={12} />}</span>
+                      : c.unread > 0 ? <span className={`badge${c.mentions ? ' at' : ''}`}>{c.mentions ? '@' : ''}{c.unread}</span>
                       : c.isBotChannel ? <span className="meta">bot</span>
                       : !c.joined && c.kind === 'channel' ? <span className="meta">join</span> : null}
                   </button>
@@ -100,11 +105,20 @@ const Sidebar = forwardRef<HTMLInputElement, Props>(function Sidebar(p, searchRe
             </div>
           );
         })}
+        {p.canAudit && !p.filter && !q && (
+          <div>
+            <div className="sec">Admin</div>
+            <button className={`nav${p.view === 'audit' ? ' sel' : ''}`} aria-current={p.view === 'audit' || undefined} onClick={p.onAudit}>
+              <span className="hash"><Shield size={13} /></span>
+              <span className="name">Message audit log</span>
+            </button>
+          </div>
+        )}
         {!any && (p.filter || q) && <div className="empty">{p.filter ? 'All caught up 🎉' : `No chats match “${p.query}”. Press Enter to search messages.`}</div>}
       </nav>
       <div className="me-row">
         <Avatar user={me} size="sm" />
-        <div className="who"><div>{me?.name}</div><div className="s">{me?.role}</div></div>
+        <div className="who"><div>{me?.name}{me && me.access !== 'member' && <span className={`access-tag ${me.access}`}>{me.access}</span>}</div><div className="s">{me?.role}</div></div>
         <button className="ib sm" onClick={p.onSignOut} aria-label="Switch user" title="Switch user"><Logout /></button>
       </div>
     </aside>
