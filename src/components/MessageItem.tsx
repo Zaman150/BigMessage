@@ -36,7 +36,7 @@ export function RecordCard({ id, L, onOpen }: { id: string; L: Lookup; onOpen: (
     <div className="rcard">
       <span className={`tag ${r.type}`} style={{ padding: '3px 6px' }}>{TAG[r.type]}</span>
       <div className="info"><div className="t">{r.name}</div><div className="s">{sub}</div></div>
-      <button className="btn small" onClick={() => onOpen(r.id)}>Open chat</button>
+      <button className="btn small" onClick={() => onOpen(r.id)}>View {r.type}</button>
     </div>
   );
 }

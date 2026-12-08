@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db, schema } from '@/db';
 import type { Channel } from '@/db/schema';
 import { answer } from './ai';
@@ -57,6 +57,9 @@ export async function runCommand(userId: string, channel: Channel, text: string)
       const from = people.find(p => p.id === record!.ownerId);
       const me = people.find(p => p.id === userId)!;
       await db.update(schema.records).set({ ownerId: to.id }).where(eq(schema.records.id, record!.id));
+      // The new owner stops being a follower; the old owner stays on as one so they keep the context.
+      await db.delete(schema.recordFollowers).where(and(eq(schema.recordFollowers.recordId, record!.id), eq(schema.recordFollowers.userId, to.id)));
+      if (from) await db.insert(schema.recordFollowers).values({ recordId: record!.id, userId: from.id, createdAt: Date.now() }).onConflictDoNothing();
       await ensureMember(to.id, channel.id);
       await createMessage({ channelId: channel.id, authorId: 'bot', body: `Owner changed from **${from?.name ?? 'nobody'}** to **${to.name}** by ${me.name}. @${to.first} has been notified.` });
       bus.publish({ type: 'channels' });

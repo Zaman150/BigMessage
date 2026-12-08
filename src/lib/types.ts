@@ -42,6 +42,10 @@ export type RecordDTO = {
   industry: string | null;
   pipeline: string | null;
   initials: string | null;
+  contactId: string | null;
+  companyId: string | null;
+  followers: string[]; // besides the owner
+  roomId: string | null; // its chat, if someone has opened one
 };
 
 export type ChannelKind = 'channel' | 'record' | 'dm' | 'group';

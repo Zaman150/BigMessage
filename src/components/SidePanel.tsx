@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { STAGES, type ChannelDTO, type MessageDTO } from '@/lib/types';
+import { STAGES, type ChannelDTO, type MessageDTO, type RecordDTO } from '@/lib/types';
 import { Close } from './Icons';
 import { Files, MarkChip } from './MessageItem';
+import { RecordPeople, type RoomState } from './Records';
 import { Avatar, convLabel, displayName, fmtTime, RichText, trim, type Lookup } from './util';
 
 export function Snapshot({ ch, L, onStage, flat }: { ch: ChannelDTO; L: Lookup; onStage: (recordId: string, stage: string) => void; flat?: boolean }) {
@@ -37,9 +38,12 @@ type Props = {
   onRecord: (recordId: string) => void;
   onStage: (recordId: string, stage: string) => void;
   onDm: (userId: string) => void;
+  onFollow: (recordId: string, userId: string, follow: boolean) => void;
+  roomState: (r: RecordDTO) => RoomState;
+  onRoom: (recordId: string) => void;
 };
 
-export default function SidePanel({ mode, ch, L, thread, onClose, onReply, onRecord, onStage, onDm }: Props) {
+export default function SidePanel({ mode, ch, L, thread, onClose, onReply, onRecord, onStage, onDm, onFollow, roomState, onRoom }: Props) {
   const [draft, setDraft] = useState('');
   const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -94,16 +98,18 @@ export default function SidePanel({ mode, ch, L, thread, onClose, onReply, onRec
 
   const about =
     ch.kind === 'channel' ? ch.topic || 'No topic yet.'
-    : ch.kind === 'record' ? `Everyone who can see this ${L.records.get(ch.recordId!)?.type ?? 'record'} in the CRM is in this chat. Messages stay internal.`
+    : ch.kind === 'record' ? `Room for this ${L.records.get(ch.recordId!)?.type ?? 'record'}. The owner and followers are members; following it in the CRM adds you, unfollowing removes you. Messages stay internal.`
     : ch.kind === 'dm' ? 'Direct message. Only the two of you can see it.'
     : 'Group message. Only these members can see it.';
+  const rec = ch.kind === 'record' ? L.records.get(ch.recordId!) : undefined;
   return (
     <aside className="panel" aria-label="Details">
       <div className="th-head"><div className="t">Details</div><span className="s">{convLabel(ch, L)}</span><button className="ib" onClick={onClose} aria-label="Close details"><Close /></button></div>
       <div className="th-body">
         <Snapshot ch={ch} L={L} onStage={onStage} flat />
         <div className="th-parent">{about}</div>
-        <div className="snapshot flat"><div className="h">Members · {ch.members.length}</div></div>
+        {rec && <RecordPeople r={rec} L={L} onFollow={onFollow} onShow={onRecord} roomState={roomState} onRoom={onRoom} />}
+        <div className="snapshot flat"><div className="h">{rec ? 'In this room' : 'Members'} · {ch.members.length}</div></div>
         <div className="members">
           {ch.members.map(id => {
             const u = L.users.get(id);

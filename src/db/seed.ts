@@ -5,7 +5,10 @@ import type { Mark, MessageMeta } from './schema';
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 
-/** Sample workspace: one agency team, three CRM records, a handful of chats. All made up. */
+/**
+ * Sample workspace: one agency team, a few deals, contacts and companies, a handful of chats. All made up.
+ * Only three records have rooms; the rest show how a room is opened on demand.
+ */
 export async function seed() {
   const now = Date.now();
   const ago = (m: number) => now - m * MIN;
@@ -20,10 +23,24 @@ export async function seed() {
     { id: 'ai', name: 'BigMouth AI', first: 'AI', initials: 'AI', color: '#1f2a1a', role: 'Assistant', kind: 'ai' },
   ]);
 
+  // Deals point at a contact; contacts and deals point at a company. Sara has two deals.
   await db.insert(schema.records).values([
-    { id: 'r-northwind', type: 'deal', tag: 'Northwind', name: 'Northwind renewal', ownerId: 'u-bilal', stage: 'Negotiation', value: '$24,000', closeDate: 'Dec 18', nextTask: 'Redline · Sam' },
-    { id: 'r-sara', type: 'contact', tag: 'SaraKim', name: 'Sara Kim', ownerId: 'u-ayesha', title: 'VP Operations · Northwind', lastTouch: 'Last email 2h ago', preference: 'Calls before 11am', initials: 'SK' },
-    { id: 'r-globex', type: 'company', tag: 'Globex', name: 'Globex Ltd', ownerId: 'u-bilal', industry: 'Manufacturing', pipeline: '2 open deals', stage: 'Proposal' },
+    { id: 'r-northwind', type: 'deal', tag: 'Northwind', name: 'Northwind renewal', ownerId: 'u-bilal', stage: 'Negotiation', value: '$24,000', closeDate: 'Dec 18', nextTask: 'Redline · Sam', contactId: 'r-sara', companyId: 'r-northwind-co' },
+    { id: 'r-northwind-seats', type: 'deal', tag: 'NorthwindSeats', name: 'Northwind add-on seats', ownerId: 'u-sam', stage: 'Qualified', value: '$6,500', closeDate: 'Jan 15', nextTask: 'Seat count · Sam', contactId: 'r-sara', companyId: 'r-northwind-co' },
+    { id: 'r-globex-exp', type: 'deal', tag: 'GlobexExpansion', name: 'Globex expansion', ownerId: 'u-bilal', stage: 'Proposal', value: '$41,000', closeDate: 'Jan 30', nextTask: 'Second demo · Omar', contactId: 'r-dan', companyId: 'r-globex' },
+    { id: 'r-sara', type: 'contact', tag: 'SaraKim', name: 'Sara Kim', ownerId: 'u-ayesha', title: 'VP Operations · Northwind', lastTouch: 'Last email 2h ago', preference: 'Calls before 11am', initials: 'SK', companyId: 'r-northwind-co' },
+    { id: 'r-dan', type: 'contact', tag: 'DanOrtiz', name: 'Dan Ortiz', ownerId: 'u-bilal', title: 'Head of Ops · Globex', lastTouch: 'Last call yesterday', preference: 'Email first', initials: 'DO', companyId: 'r-globex' },
+    { id: 'r-priya', type: 'contact', tag: 'PriyaShah', name: 'Priya Shah', ownerId: 'u-sam', title: 'Founder · Initech', lastTouch: 'Form fill today', preference: 'WhatsApp', initials: 'PS' },
+    { id: 'r-northwind-co', type: 'company', tag: 'NorthwindTraders', name: 'Northwind Traders', ownerId: 'u-ayesha', industry: 'Logistics', pipeline: '2 open deals' },
+    { id: 'r-globex', type: 'company', tag: 'Globex', name: 'Globex Ltd', ownerId: 'u-bilal', industry: 'Manufacturing', pipeline: '1 open deal' },
+  ]);
+  const follow = (recordId: string, ...userIds: string[]) => userIds.map(userId => ({ recordId, userId, createdAt: ago(60 * 24 * 30) }));
+  await db.insert(schema.recordFollowers).values([
+    ...follow('r-northwind', 'u-sam', 'u-ayesha', 'u-fatima', 'u-omar'),
+    ...follow('r-northwind-seats', 'u-bilal'),
+    ...follow('r-globex-exp', 'u-sam', 'u-omar'),
+    ...follow('r-sara', 'u-sam', 'u-bilal'),
+    ...follow('r-dan', 'u-omar'),
   ]);
 
   const everyone = ['u-sam', 'u-ayesha', 'u-bilal', 'u-fatima', 'u-omar'];
@@ -36,7 +53,7 @@ export async function seed() {
     ch('wins', 'channel', { name: 'wins', topic: 'Posted automatically when a deal is won.', isBotChannel: true }),
     ch('rr-northwind', 'record', { recordId: 'r-northwind' }),
     ch('rr-sara', 'record', { recordId: 'r-sara' }),
-    ch('rr-globex', 'record', { recordId: 'r-globex' }),
+    ch('rr-globex', 'record', { recordId: 'r-globex-exp' }),
     ch('dm-sam-ayesha', 'dm'),
     ch('dm-sam-bilal', 'dm'),
     ch('grp-ops', 'group', { name: 'Ops trio' }),
@@ -73,7 +90,7 @@ export async function seed() {
     { channel: 'sales-floor', author: 'u-bilal', at: ago(235), body: 'Grabbed it. Anyone worked with Initech before?' },
     { channel: 'sales-floor', author: 'u-omar', at: ago(120), body: 'Globex asked for a second demo next week — @Sam can you run it? I’ll prep the custom-fields part.' },
     { channel: 'sales-floor', author: 'u-ayesha', at: ago(100), body: 'Pipeline review at 4pm. Please update your stages before then.' },
-    { channel: 'sales-floor', author: 'u-bilal', at: ago(80), body: '#Globex is now at Proposal 🚀', meta: { card: 'r-globex' }, react: { '🚀': ['u-ayesha'] } },
+    { channel: 'sales-floor', author: 'u-bilal', at: ago(80), body: '#GlobexExpansion is now at Proposal 🚀', meta: { card: 'r-globex-exp' }, react: { '🚀': ['u-ayesha'] } },
     // #support-escalations
     { channel: 'support-escalations', author: 'u-omar', at: ago(320), body: 'Northwind reported a calendar sync issue — ticket 4821. Flagging since they’re mid-renewal.' },
     { channel: 'support-escalations', author: 'u-omar', at: ago(280), body: 'Engineering has a fix going out tonight. I’ll confirm with Sara once it’s live.', react: { '🙏': ['u-sam'] } },
@@ -91,7 +108,7 @@ export async function seed() {
     // Sara Kim
     { channel: 'rr-sara', author: 'u-ayesha', at: ago(60 * 21), body: 'Sara prefers calls before 11am her time. Noting it here so we all see it.', marks: [{ icon: 'note', text: 'Saved as a note on Sara Kim' }] },
     { channel: 'rr-sara', author: 'bot', at: ago(120), body: 'Email opened · “Northwind renewal — revised terms” · by Sara Kim' },
-    // Globex
+    // Globex expansion
     { channel: 'rr-globex', author: 'u-bilal', at: ago(60 * 23), body: 'Second demo requested for next week. Their ops team will join.' },
     { channel: 'rr-globex', author: 'u-omar', at: ago(60 * 22.5), body: 'I’ll prep the custom-fields demo. 45 minutes should be enough.' },
     // DMs

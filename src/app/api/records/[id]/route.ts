@@ -9,23 +9,23 @@ import { STAGES } from '@/lib/types';
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * Change a deal's stage. Posts the change into its deal chat, and a win into #wins —
+ * Change a deal's stage. Posts the change into its room if it has one, and a win into #wins —
  * the same thing a CRM workflow's "Post to team chat" step does.
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const me = await requireUser();
   const { id } = await params;
   const room = await db.query.channels.findFirst({ where: and(eq(schema.channels.kind, 'record'), eq(schema.channels.recordId, id)) });
-  const member = room && (await db.query.channelMembers.findFirst({ where: and(eq(schema.channelMembers.channelId, room.id), eq(schema.channelMembers.userId, me)) }));
   const record = await db.query.records.findFirst({ where: eq(schema.records.id, id) });
-  if (!record || !member) throw new HttpError(404, 'Record not found');
+  if (!record) throw new HttpError(404, 'Record not found');
+  if (record.type !== 'deal') throw new HttpError(400, 'Only deals have stages');
 
   const { stage } = await readJson<{ stage?: string }>(req);
   if (!stage || !(STAGES as readonly string[]).includes(stage)) throw new HttpError(400, 'Unknown stage');
   if (stage === record.stage) return { ok: true };
 
   await db.update(schema.records).set({ stage }).where(eq(schema.records.id, id));
-  await createMessage({ channelId: room!.id, authorId: 'bot', kind: 'stage', meta: { stage: { from: record.stage ?? '—', to: stage, by: me } } });
+  if (room) await createMessage({ channelId: room.id, authorId: 'bot', kind: 'stage', meta: { stage: { from: record.stage ?? '—', to: stage, by: me } } });
   if (stage === 'Won') {
     const owner = await db.query.users.findFirst({ where: eq(schema.users.id, record.ownerId) });
     const wins = await db.query.channels.findFirst({ where: and(eq(schema.channels.kind, 'channel'), eq(schema.channels.name, 'wins')) });
