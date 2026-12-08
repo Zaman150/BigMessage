@@ -1,7 +1,7 @@
 'use client';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { canModerate, type AuditEntry, type Bootstrap, type CallDTO, type ChannelDTO, type ChannelMessages, type FileRef, type MessageDTO, type SearchHit, type StreamEvent } from '@/lib/types';
+import { canModerate, type AuditEntry, type Bootstrap, type RecordDTO, type CallDTO, type ChannelDTO, type ChannelMessages, type FileRef, type MessageDTO, type SearchHit, type StreamEvent } from '@/lib/types';
 import { AuditView, HistoryModal } from './Audit';
 import { CallButtons, CallDock, IncomingCall } from './CallUI';
 import { useCall } from './useCall';
@@ -9,6 +9,7 @@ import Composer from './Composer';
 import { Alert, Back, Check, Info, Lock, Menu, Rail, Spark } from './Icons';
 import MessageItem from './MessageItem';
 import { NewChannelModal, NewDmModal } from './Modals';
+import { RecordModal, RecordPicker, type RoomState } from './Records';
 import SidePanel from './SidePanel';
 import Sidebar from './Sidebar';
 import { api, Avatar, convLabel, dayLabel, fmtTime, OPEN_LABEL, TAG, trim, type Lookup } from './util';
@@ -46,7 +47,8 @@ export default function ChatApp({ meId }: { meId: string }) {
   const [typing, setTyping] = useState<Record<string, { userId: string; until: number }>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [navOpen, setNavOpen] = useState(false);
-  const [modal, setModal] = useState<null | 'channel' | 'dm'>(null);
+  const [modal, setModal] = useState<null | 'channel' | 'dm' | { pick: 'deal' | 'contact' | 'company' }>(null);
+  const [recordView, setRecordView] = useState<string | null>(null);
   const [editing, setEditing] = useState<MessageDTO | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [mid, setMid] = useState(false);
@@ -168,11 +170,17 @@ export default function ChatApp({ meId }: { meId: string }) {
   const openRef = useRef(openChannel);
   openRef.current = openChannel;
 
+  /** Rooms are opt-in: a record link opens its room if you're in one, otherwise the record card. */
   const openRecord = useCallback((recordId: string) => {
-    const room = bootRef.current?.channels.find(c => c.kind === 'record' && c.recordId === recordId);
+    const room = bootRef.current?.channels.find(c => c.kind === 'record' && c.recordId === recordId && c.joined);
     if (room) openChannel(room.id);
-    else toast('You don’t have access to that deal or client chat', { err: true });
-  }, [openChannel, toast]);
+    else setRecordView(recordId);
+  }, [openChannel]);
+
+  const roomState = useCallback((r: RecordDTO): RoomState => {
+    if (!r.roomId) return 'start';
+    return bootRef.current?.channels.some(c => c.id === r.roomId && c.joined) ? 'open' : 'join';
+  }, []);
 
   const openThread = useCallback((m: MessageDTO) => {
     setPanel({ type: 'thread', msgId: m.id });
@@ -279,7 +287,7 @@ export default function ChatApp({ meId }: { meId: string }) {
         setNavOpen(true);
         searchRef.current?.focus();
       }
-      if (e.key === 'Escape') { setModal(null); setNavOpen(false); }
+      if (e.key === 'Escape') { setModal(null); setRecordView(null); setNavOpen(false); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -412,6 +420,35 @@ export default function ChatApp({ meId }: { meId: string }) {
     } catch (e) { fail(e); }
   }, [fail, loadBoot, toast]);
 
+  /** The room button next to a deal or contact: finds or creates its room, optionally posting a message. */
+  const openRoom = useCallback(async (recordId: string, body?: string) => {
+    try {
+      const { id, created } = await api<{ id: string; created: boolean }>(`/api/records/${recordId}/room`, { method: 'POST', json: body ? { body } : {} });
+      await loadBoot();
+      setModal(null);
+      setRecordView(null);
+      openChannel(id);
+      const name = bootRef.current?.records.find(r => r.id === recordId)?.name ?? 'this record';
+      toast(created ? `Room started for ${name}` : body ? `Sent to ${name}’s room` : `Opened ${name}’s room`);
+      return true;
+    } catch (e) { fail(e); return false; }
+  }, [fail, loadBoot, openChannel, toast]);
+
+  const setFollow = useCallback(async (recordId: string, userId: string, follow: boolean) => {
+    try {
+      await api(`/api/records/${recordId}/followers`, { method: 'POST', json: { userId, follow } });
+      await loadBoot();
+      // Unfollowing takes you out of the room; don't leave it open on screen.
+      const b = bootRef.current;
+      if (b && activeRef.current && !b.channels.some(c => c.id === activeRef.current)) {
+        const next = b.channels.find(c => c.kind === 'channel' && c.joined) ?? b.channels[0];
+        if (next) openChannel(next.id);
+      }
+      const who = userId === meId ? 'You' : bootRef.current?.users.find(u => u.id === userId)?.first ?? 'They';
+      toast(follow ? `${who} ${userId === meId ? 'are' : 'is'} now following` : `${who} ${userId === meId ? 'unfollowed' : 'was removed'}`);
+    } catch (e) { fail(e); }
+  }, [fail, loadBoot, meId, openChannel, toast]);
+
   const openDm = useCallback(async (userId: string) => {
     try {
       const { id } = await api<{ id: string }>('/api/channels', { method: 'POST', json: { kind: 'dm', userId } });
@@ -520,6 +557,7 @@ export default function ChatApp({ meId }: { meId: string }) {
         onSearch={runSearch}
         onNewChannel={() => setModal('channel')}
         onNewDm={() => setModal('dm')}
+        onPickRecord={type => setModal({ pick: type })}
         onSignOut={signOut}
       />
 
@@ -621,6 +659,9 @@ export default function ChatApp({ meId }: { meId: string }) {
           onRecord={openRecord}
           onStage={setStage}
           onDm={openDm}
+          onFollow={setFollow}
+          roomState={roomState}
+          onRoom={id => void openRoom(id)}
         />
       )}
 
@@ -639,6 +680,12 @@ export default function ChatApp({ meId }: { meId: string }) {
 
       {modal === 'channel' && <NewChannelModal onClose={() => setModal(null)} onCreate={createChannel} />}
       {modal === 'dm' && <NewDmModal L={L} onClose={() => setModal(null)} onPick={openDm} />}
+      {modal && typeof modal === 'object' && !recordView && (
+        <RecordPicker type={modal.pick} L={L} roomState={roomState} onClose={() => setModal(null)} onShow={setRecordView} onRoom={id => void openRoom(id)} />
+      )}
+      {recordView && (
+        <RecordModal id={recordView} L={L} roomState={roomState} onClose={() => setRecordView(null)} onRoom={openRoom} onFollow={setFollow} onShow={setRecordView} />
+      )}
 
       <div className="toasts" aria-live="polite">
         {toasts.map(t => (
