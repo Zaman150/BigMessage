@@ -12,7 +12,7 @@ const { users, records, channels, channelMembers, messages, reactions, savedMess
 
 /**
  * Who can see a chat: members of it, or anyone for a public channel.
- * Deal and client chats use membership, which mirrors who can see the record in the CRM.
+ * Deal and client rooms use membership: the owner and followers, plus anyone who opened the room.
  */
 export async function getChannelFor(userId: string, channelId: string) {
   const ch = await db.query.channels.findFirst({ where: eq(channels.id, channelId) });
@@ -45,7 +45,17 @@ export async function listUsers(): Promise<UserDTO[]> {
 }
 
 export async function listRecords(): Promise<RecordDTO[]> {
-  return db.select().from(records);
+  const [rows, followers, rooms] = await Promise.all([
+    db.select().from(records).orderBy(asc(records.name)),
+    db.select().from(schema.recordFollowers).orderBy(asc(schema.recordFollowers.createdAt)),
+    db.select({ id: channels.id, recordId: channels.recordId }).from(channels).where(eq(channels.kind, 'record')),
+  ]);
+  const roomBy = new Map(rooms.map(r => [r.recordId, r.id]));
+  return rows.map(r => ({
+    ...r,
+    followers: followers.filter(f => f.recordId === r.id && f.userId !== r.ownerId).map(f => f.userId),
+    roomId: roomBy.get(r.id) ?? null,
+  }));
 }
 
 export async function listChannels(userId: string): Promise<ChannelDTO[]> {
