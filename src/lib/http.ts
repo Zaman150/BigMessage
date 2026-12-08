@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { ensureDatabase } from '@/db/ready';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -10,6 +11,7 @@ export class HttpError extends Error {
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response | unknown>) {
   return async (...args: A): Promise<Response> => {
     try {
+      await ensureDatabase();
       const out = await fn(...args);
       return out instanceof Response ? out : NextResponse.json(out ?? { ok: true });
     } catch (err) {
