@@ -1,7 +1,7 @@
 'use client';
 import { forwardRef } from 'react';
 import type { CallDTO, ChannelDTO } from '@/lib/types';
-import { Lock, Logout, Phone, Plus, Search, Shield, Video } from './Icons';
+import { Lock, Logout, Phone, Plus, Room, Search, Shield, Video } from './Icons';
 import { Avatar, convName, TAG, type Lookup } from './util';
 
 type Props = {
@@ -21,6 +21,7 @@ type Props = {
   onSearch: () => void;
   onNewChannel: () => void;
   onNewDm: () => void;
+  onPickRecord: (type: 'deal' | 'contact' | 'company') => void;
   onSignOut: () => void;
 };
 
@@ -44,10 +45,17 @@ const Sidebar = forwardRef<HTMLInputElement, Props>(function Sidebar(p, searchRe
   const q = p.query.trim().toLowerCase();
   const visible = (c: ChannelDTO) =>
     (p.filter !== 'unread' || c.unread > 0) && (p.filter !== 'mentions' || c.mentions > 0) && (!q || convName(c, L).toLowerCase().includes(q));
-  const groups: [string, ChannelDTO[], (() => void) | null][] = [
-    ['Channels', channels.filter(c => c.kind === 'channel'), p.onNewChannel],
-    ['Deals & clients', channels.filter(c => c.kind === 'record'), null],
-    ['Direct messages', channels.filter(c => c.kind === 'dm' || c.kind === 'group'), p.onNewDm],
+  // Rooms are grouped by what they're about. Companies only show if an older workspace has company rooms.
+  const rooms = (type: 'deal' | 'contact' | 'company') =>
+    channels.filter(c => c.kind === 'record' && L.records.get(c.recordId!)?.type === type).sort((a, b) => convName(a, L).localeCompare(convName(b, L)));
+  type Group = { label: string; list: ChannelDTO[]; add?: { label: string; run: () => void; room?: boolean }; hint?: string };
+  const companyRooms = rooms('company');
+  const groups: Group[] = [
+    { label: 'Channels', list: channels.filter(c => c.kind === 'channel'), add: { label: 'New channel', run: p.onNewChannel } },
+    { label: 'Deals', list: rooms('deal'), add: { label: 'Open a deal room', run: () => p.onPickRecord('deal'), room: true }, hint: 'Open a room for a deal' },
+    { label: 'Contacts', list: rooms('contact'), add: { label: 'Open a contact room', run: () => p.onPickRecord('contact'), room: true }, hint: 'Open a room for a contact' },
+    ...(companyRooms.length ? [{ label: 'Companies', list: companyRooms }] : []),
+    { label: 'Direct messages', list: channels.filter(c => c.kind === 'dm' || c.kind === 'group'), add: { label: 'New direct message', run: p.onNewDm } },
   ];
   const me = L.users.get(L.me);
   const liveIn = new Map(p.calls.map(c => [c.channelId, c.media]));
@@ -82,13 +90,14 @@ const Sidebar = forwardRef<HTMLInputElement, Props>(function Sidebar(p, searchRe
         <button className={`chip${p.view === 'saved' ? ' on' : ''}`} aria-pressed={p.view === 'saved'} onClick={() => p.onFilter('saved')}>Saved{p.savedCount ? ` ${p.savedCount}` : ''}</button>
       </div>
       <nav className="sb-list">
-        {groups.map(([label, list, onAdd]) => {
+        {groups.map(({ label, list, add, hint }) => {
           const items = list.filter(visible);
           if (!items.length && (p.filter || q)) return null;
           any = any || items.length > 0;
           return (
             <div key={label}>
-              <div className="sec">{label}{onAdd && <button onClick={onAdd} aria-label={`New ${label === 'Channels' ? 'channel' : 'direct message'}`} title="New">+</button>}</div>
+              <div className="sec">{label}{add && <button onClick={add.run} aria-label={add.label} title={add.label}>{add.room ? <Room size={13} /> : '+'}</button>}</div>
+              {!items.length && hint && <button className="nav ghost" onClick={add!.run}><span className="hash"><Room size={12} /></span><span className="name">{hint}</span></button>}
               {items.map(c => {
                 const sel = p.view === 'chat' && c.id === p.active;
                 return (
