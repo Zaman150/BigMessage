@@ -1,6 +1,7 @@
 'use client';
 import { memo, useState } from 'react';
-import type { ChannelDTO, Mark, MessageDTO } from '@/lib/types';
+import type { CallDTO, ChannelDTO, Mark, MessageDTO } from '@/lib/types';
+import { CallCard } from './CallUI';
 import { Bell, Bookmark, Check, Log, Note, Spark } from './Icons';
 import { Avatar, displayName, fmtSize, fmtTime, RichText, TAG, type Lookup } from './util';
 
@@ -35,7 +36,7 @@ export function RecordCard({ id, L, onOpen }: { id: string; L: Lookup; onOpen: (
     <div className="rcard">
       <span className={`tag ${r.type}`} style={{ padding: '3px 6px' }}>{TAG[r.type]}</span>
       <div className="info"><div className="t">{r.name}</div><div className="s">{sub}</div></div>
-      <button className="btn small" onClick={() => onOpen(r.id)}>Open room</button>
+      <button className="btn small" onClick={() => onOpen(r.id)}>Open chat</button>
     </div>
   );
 }
@@ -72,15 +73,24 @@ type Props = {
   onEdit: (m: MessageDTO) => void;
   onDelete: (m: MessageDTO) => void;
   onRecord: (recordId: string) => void;
+  /** Admin or manager: can remove anyone's message and see edit history. */
+  canMod: boolean;
+  onHistory: (m: MessageDTO) => void;
+  liveCall?: CallDTO;
+  inThisCall: boolean;
+  onJoinCall: (c: CallDTO) => void;
 };
 
-function MessageItem({ m, ch, L, focused, flash, onThread, onReact, onAction, onEdit, onDelete, onRecord }: Props) {
+function MessageItem({ m, ch, L, focused, flash, onThread, onReact, onAction, onEdit, onDelete, onRecord, canMod, onHistory, liveCall, inThisCall, onJoinCall }: Props) {
   const [picker, setPicker] = useState(false);
   const author = L.users.get(m.authorId);
   const mine = m.authorId === L.me;
 
   let body: React.ReactNode = null;
-  if (m.kind === 'stage' && m.meta.stage) {
+  const isCall = m.kind === 'call' && !!m.meta.call;
+  if (isCall) {
+    body = <CallCard m={m} live={liveCall} inThisCall={inThisCall} L={L} onJoin={onJoinCall} />;
+  } else if (m.kind === 'stage' && m.meta.stage) {
     const s = m.meta.stage;
     body = (
       <div className="msg-text sys">
@@ -106,7 +116,10 @@ function MessageItem({ m, ch, L, focused, flash, onThread, onReact, onAction, on
           {author?.kind === 'ai' && <span className="bot-tag ai">AI</span>}
           {author?.tag && <span className="role-tag">{author.tag}</span>}
           <span className="time">{fmtTime(m.createdAt)}</span>
-          {m.editedAt && <span className="edited">(edited)</span>}
+          {isCall && <span className="edited">started a call</span>}
+          {m.editedAt && (mine || canMod
+            ? <button className="edited link" onClick={() => onHistory(m)} title="See edit history">(edited)</button>
+            : <span className="edited">(edited)</span>)}
           {m.ephemeral && <span className="edited">· only visible to you</span>}
         </div>
         {body}
@@ -140,17 +153,16 @@ function MessageItem({ m, ch, L, focused, flash, onThread, onReact, onAction, on
       {!m.ephemeral && (
         <div className="toolbar" role="toolbar" aria-label="Message actions">
           <button className="btn" onClick={() => onThread(m)}>Reply</button>
-          <button className="btn hot" onClick={() => onAction(m, 'task')}>Create task</button>
-          {ch.kind === 'record' && <button className="btn" onClick={() => onAction(m, 'log')}>Log to record</button>}
-          <button className="btn" onClick={() => onAction(m, 'remind')}>Remind me</button>
+          {!isCall && <button className="btn hot" onClick={() => onAction(m, 'task')}>Create task</button>}
+          {!isCall && ch.kind === 'record' && <button className="btn" onClick={() => onAction(m, 'log')}>Log to record</button>}
+          {!isCall && <button className="btn" onClick={() => onAction(m, 'remind')}>Remind me</button>}
           <button className={`btn icon${m.saved ? ' saved' : ''}`} onClick={() => onAction(m, 'save')} aria-label={m.saved ? 'Unsave' : 'Save'} title={m.saved ? 'Saved' : 'Save'}>
             <Bookmark filled={m.saved} />
           </button>
-          {mine && m.body && m.kind !== 'ask' && (
-            <>
-              <button className="btn" onClick={() => onEdit(m)}>Edit</button>
-              <button className="btn danger" onClick={() => onDelete(m)}>Delete</button>
-            </>
+          {mine && m.body && m.kind === 'text' && <button className="btn" onClick={() => onEdit(m)}>Edit</button>}
+          {mine && m.authorId !== 'bot' && (m.body || isCall || m.meta.files?.length) && !liveCall && <button className="btn danger" onClick={() => onDelete(m)}>Delete</button>}
+          {!mine && canMod && !liveCall && (
+            <button className="btn danger" onClick={() => onDelete(m)} title="Remove this message (kept in the audit log)">Remove</button>
           )}
         </div>
       )}
