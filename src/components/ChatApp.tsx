@@ -1,7 +1,10 @@
 'use client';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Bootstrap, ChannelDTO, ChannelMessages, FileRef, MessageDTO, SearchHit, StreamEvent } from '@/lib/types';
+import { canModerate, type AuditEntry, type Bootstrap, type CallDTO, type ChannelDTO, type ChannelMessages, type FileRef, type MessageDTO, type SearchHit, type StreamEvent } from '@/lib/types';
+import { AuditView, HistoryModal } from './Audit';
+import { CallButtons, CallDock, IncomingCall } from './CallUI';
+import { useCall } from './useCall';
 import Composer from './Composer';
 import { Alert, Back, Check, Info, Lock, Menu, Rail, Spark } from './Icons';
 import MessageItem from './MessageItem';
@@ -13,7 +16,7 @@ import { api, Avatar, convLabel, dayLabel, fmtTime, OPEN_LABEL, TAG, trim, type 
 type Banner = { kind: 'catchup' | 'summary' | 'loading'; text?: string };
 type Panel = { type: 'thread'; msgId: string } | { type: 'details' } | null;
 type Toast = { id: number; text: string; err?: boolean; action?: { label: string; run: () => void } };
-type View = 'chat' | 'search' | 'saved';
+type View = 'chat' | 'search' | 'saved' | 'audit';
 
 const RAIL = [
   ['Dashboard', Rail.Dashboard],
@@ -47,6 +50,8 @@ export default function ChatApp({ meId }: { meId: string }) {
   const [editing, setEditing] = useState<MessageDTO | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [mid, setMid] = useState(false);
+  const [historyFor, setHistoryFor] = useState<string | null>(null);
+  const [ringing, setRinging] = useState<string | null>(null);
 
   const activeRef = useRef<string | null>(null);
   const panelRef = useRef<Panel>(null);
@@ -85,6 +90,7 @@ export default function ChatApp({ meId }: { meId: string }) {
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), opts.action ? 6000 : 3000);
   }, []);
   const fail = useCallback((e: unknown) => toast((e as Error).message || 'Something went wrong', { err: true }), [toast]);
+  const calls = useCall(meId, { onNotice: (text, err) => toast(text, { err }) });
 
   /* ---------- data loading ---------- */
   const loadBoot = useCallback(async () => {
@@ -165,7 +171,7 @@ export default function ChatApp({ meId }: { meId: string }) {
   const openRecord = useCallback((recordId: string) => {
     const room = bootRef.current?.channels.find(c => c.kind === 'record' && c.recordId === recordId);
     if (room) openChannel(room.id);
-    else toast('You don’t have access to that record’s room', { err: true });
+    else toast('You don’t have access to that deal or client chat', { err: true });
   }, [openChannel, toast]);
 
   const openThread = useCallback((m: MessageDTO) => {
@@ -213,6 +219,20 @@ export default function ChatApp({ meId }: { meId: string }) {
     }
     if (e.type === 'typing') {
       setTyping(t => ({ ...t, [e.channelId]: { userId: e.userId, until: Date.now() + 4000 } }));
+      return;
+    }
+    if (e.type === 'rtc') {
+      void calls.onSignal(e);
+      return;
+    }
+    if (e.type === 'call') {
+      calls.onCallEvent(e);
+      if (e.action === 'start' && e.userId !== meId && !calls.call) {
+        const c = bootRef.current?.channels.find(x => x.id === e.channelId);
+        if (c && (c.kind === 'dm' || c.kind === 'group')) setRinging(e.callId);
+      }
+      if (e.action === 'end') setRinging(r => (r === e.callId ? null : r));
+      schedule('boot', loadBoot, 100);
       return;
     }
     schedule('boot', loadBoot, 150);
@@ -316,15 +336,19 @@ export default function ChatApp({ meId }: { meId: string }) {
   }, [meId, msgs]);
 
   const del = useCallback(async (m: MessageDTO) => {
+    if (m.authorId !== meId) {
+      const who = bootRef.current?.users.find(u => u.id === m.authorId)?.first ?? 'this person';
+      if (!window.confirm(`Remove ${who}’s message for everyone? A copy stays in the audit log.`)) return;
+    }
     try {
       await api(`/api/messages/${m.id}`, { method: 'DELETE' });
       if (panelRef.current?.type === 'thread' && panelRef.current.msgId === m.id) setPanel(null);
       if (active) void loadMessages(active);
-      toast('Message deleted', {
+      toast(m.authorId === meId ? 'Message deleted' : 'Message removed', {
         action: { label: 'Undo', run: () => void api(`/api/messages/${m.id}`, { method: 'PATCH', json: { restore: true } }).then(() => { if (active) void loadMessages(active); }).catch(fail) },
       });
     } catch (e) { fail(e); }
-  }, [active, fail, loadMessages, toast]);
+  }, [active, fail, loadMessages, meId, toast]);
 
   const react = useCallback(async (m: MessageDTO, emoji: string) => {
     setMsgs(list => list.map(x => {
@@ -428,7 +452,22 @@ export default function ChatApp({ meId }: { meId: string }) {
     setFilter(cur => (cur === f ? null : f));
   }, [fail, loadSaved]);
 
+  const openAudit = useCallback(() => {
+    setView(v => (v === 'audit' ? 'chat' : 'audit'));
+    setNavOpen(false);
+  }, []);
+
+  const jumpTo = useCallback((e: AuditEntry) => {
+    openChannel(e.channelId, { flash: e.parentId ? undefined : e.messageId });
+    if (e.parentId) openThread({ id: e.parentId } as MessageDTO);
+  }, [openChannel, openThread]);
+
+  const openHistory = useCallback((m: MessageDTO) => setHistoryFor(m.id), []);
+  const closeHistory = useCallback(() => setHistoryFor(null), []);
+  const joinCall = useCallback((c: CallDTO) => { setRinging(null); void calls.join(c); }, [calls]);
+
   const signOut = useCallback(async () => {
+    await calls.leave();
     await api('/api/session', { method: 'DELETE' }).catch(() => {});
     router.refresh();
   }, [router]);
@@ -444,6 +483,11 @@ export default function ChatApp({ meId }: { meId: string }) {
   const banner = view === 'chat' && active ? banners[active] : undefined;
   const typingUser = activeTyping ? L.users.get(activeTyping.userId) : undefined;
   const focusedId = panel?.type === 'thread' ? panel.msgId : null;
+  const meUser = L.users.get(meId);
+  const mod = canModerate(meUser?.access);
+  const liveByChannel = new Map(boot.calls.map(c => [c.channelId, c]));
+  const liveById = new Map(boot.calls.map(c => [c.id, c]));
+  const ringCall = ringing && !calls.call ? liveById.get(ringing) : undefined;
 
   return (
     <div className={`app${navOpen ? ' nav-open' : ''}${panelOpen && mid ? ' panel-open' : ''}`}>
@@ -467,6 +511,9 @@ export default function ChatApp({ meId }: { meId: string }) {
         filter={filter}
         query={query}
         savedCount={boot.savedCount}
+        calls={boot.calls}
+        canAudit={mod}
+        onAudit={openAudit}
         onOpen={openChannel}
         onFilter={onFilter}
         onQuery={q => { setQuery(q); if (!q.trim() && viewRef.current === 'search') setView('chat'); }}
@@ -482,10 +529,13 @@ export default function ChatApp({ meId }: { meId: string }) {
           {view !== 'chat' ? (
             <>
               <button className="ib sm" onClick={() => { setView('chat'); stick.current = true; }} aria-label="Back to chat"><Back /></button>
-              <h1>{view === 'saved' ? 'Saved messages' : `Results for “${query.trim()}”`}</h1>
+              <h1>{view === 'saved' ? 'Saved messages' : view === 'audit' ? 'Message audit log' : `Results for “${query.trim()}”`}</h1>
             </>
           ) : ch ? (
-            <Header ch={ch} L={L} onSummarize={summarize} onDetails={() => setPanel(p => (p?.type === 'details' ? null : { type: 'details' }))} onOpenRecord={r => toast(`Opening ${r} in the CRM…`)} />
+            <Header ch={ch} L={L} callSlot={
+              <CallButtons live={liveByChannel.get(ch.id)} inCall={!!calls.call && calls.call.channelId === ch.id} joining={calls.joining}
+                onStart={media => void calls.start(ch.id, media)} onJoin={joinCall} />
+            } onSummarize={summarize} onDetails={() => setPanel(p => (p?.type === 'details' ? null : { type: 'details' }))} onOpenRecord={r => toast(`Opening ${r} in the CRM…`)} />
           ) : null}
         </header>
 
@@ -513,7 +563,10 @@ export default function ChatApp({ meId }: { meId: string }) {
                       <Fragment key={m.id}>
                         {showDay && <div className="day">{d}</div>}
                         <MessageItem m={m} ch={ch} L={L} focused={focusedId === m.id} flash={flash === m.id}
-                          onThread={openThread} onReact={react} onAction={act} onEdit={setEditing} onDelete={del} onRecord={openRecord} />
+                          onThread={openThread} onReact={react} onAction={act} onEdit={setEditing} onDelete={del} onRecord={openRecord}
+                          canMod={mod} onHistory={openHistory}
+                          liveCall={m.meta.call ? liveById.get(m.meta.call.id) : undefined}
+                          inThisCall={!!m.meta.call && calls.call?.id === m.meta.call.id} onJoinCall={joinCall} />
                       </Fragment>
                     );
                   })}
@@ -525,7 +578,11 @@ export default function ChatApp({ meId }: { meId: string }) {
             </div>
           )}
 
-          {view !== 'chat' && (
+          {view === 'audit' && mod && (
+            <AuditView L={L} channels={channels} access={meUser!.access as 'admin' | 'manager'} onJump={jumpTo} onError={fail} onToast={t => toast(t)} />
+          )}
+
+          {(view === 'search' || view === 'saved') && (
             <div className="results">
               {hits.length === 0 ? (
                 <div className="empty">{view === 'saved' ? 'Nothing saved yet. Hover a message and click the bookmark to save it.' : `No messages match “${query.trim()}”.`}</div>
@@ -569,6 +626,17 @@ export default function ChatApp({ meId }: { meId: string }) {
 
       <div className="scrim" onClick={() => { setNavOpen(false); if (mid) setPanel(null); }} />
 
+      {calls.call && (
+        <CallDock call={calls.call} ch={channels.find(x => x.id === calls.call!.channelId)} L={L}
+          onLeave={() => void calls.leave()} onMic={calls.toggleMic} onCam={() => void calls.toggleCam()} onScreen={() => void calls.toggleScreen()}
+          onOpenChat={() => openChannel(calls.call!.channelId)} />
+      )}
+      {ringCall && (
+        <IncomingCall call={ringCall} ch={channels.find(x => x.id === ringCall.channelId)} L={L}
+          onJoin={() => { openChannel(ringCall.channelId); joinCall(ringCall); }} onDismiss={() => setRinging(null)} />
+      )}
+      {historyFor && <HistoryModal messageId={historyFor} L={L} onClose={closeHistory} onError={fail} />}
+
       {modal === 'channel' && <NewChannelModal onClose={() => setModal(null)} onCreate={createChannel} />}
       {modal === 'dm' && <NewDmModal L={L} onClose={() => setModal(null)} onPick={openDm} />}
 
@@ -585,7 +653,7 @@ export default function ChatApp({ meId }: { meId: string }) {
   );
 }
 
-function Header({ ch, L, onSummarize, onDetails, onOpenRecord }: { ch: ChannelDTO; L: Lookup; onSummarize: () => void; onDetails: () => void; onOpenRecord: (name: string) => void }) {
+function Header({ ch, L, callSlot, onSummarize, onDetails, onOpenRecord }: { ch: ChannelDTO; L: Lookup; callSlot: React.ReactNode; onSummarize: () => void; onDetails: () => void; onOpenRecord: (name: string) => void }) {
   const summarize = <button className="btn" onClick={onSummarize}><Spark /><span className="lbl">Summarize</span></button>;
   const details = <button className="ib sm bordered" onClick={onDetails} aria-label="Details" title="Details"><Info /></button>;
   let title: React.ReactNode;
@@ -620,7 +688,7 @@ function Header({ ch, L, onSummarize, onDetails, onOpenRecord }: { ch: ChannelDT
         <div className="conv-title">{title}</div>
         <div className="conv-meta">{meta.filter(Boolean).map((x, i) => <span key={i} className="chip">{x}</span>)}</div>
       </div>
-      <div className="conv-actions">{actions}</div>
+      <div className="conv-actions">{callSlot}{actions}</div>
     </>
   );
 }
