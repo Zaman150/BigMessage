@@ -15,7 +15,11 @@ export const users = sqliteTable('users', {
   access: text('access', { enum: ['admin', 'manager', 'member'] }).notNull().default('member'),
 });
 
-/** CRM records. In the real product these come from the CRM's own tables. */
+/**
+ * CRM records. In the real product these come from the CRM's own tables.
+ * Every record has one primary owner; extra people follow it (see recordFollowers).
+ * A deal points at its contact and a contact at its company, so one contact can have many deals.
+ */
 export const records = sqliteTable('records', {
   id: text('id').primaryKey(),
   type: text('type', { enum: ['deal', 'contact', 'company'] }).notNull(),
@@ -32,7 +36,20 @@ export const records = sqliteTable('records', {
   industry: text('industry'),
   pipeline: text('pipeline'),
   initials: text('initials'),
+  contactId: text('contact_id'), // deals: the contact the deal is with
+  companyId: text('company_id'), // deals and contacts: the company they belong to
 });
+
+/** Followers of a record, like GHL followers: they get its updates and are added to its room. */
+export const recordFollowers = sqliteTable(
+  'record_followers',
+  {
+    recordId: text('record_id').notNull().references(() => records.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull().references(() => users.id),
+    createdAt: integer('created_at', { mode: 'number' }).notNull(),
+  },
+  t => [primaryKey({ columns: [t.recordId, t.userId] })],
+);
 
 export const channels = sqliteTable('channels', {
   id: text('id').primaryKey(),
