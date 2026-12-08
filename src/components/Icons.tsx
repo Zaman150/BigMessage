@@ -46,3 +46,5 @@ export const Rail = {
   Calendar: () => <svg {...base(20, 1.8)}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>,
   Reports: () => <svg {...base(20, 1.8)}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
 };
+/** A room for a deal or contact: a door. */
+export const Room = ({ size = 14 }: P) => <svg {...base(size)}><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17" /><path d="M3 21h18M14 12v.5" /></svg>;
