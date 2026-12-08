@@ -9,7 +9,7 @@ import { STAGES } from '@/lib/types';
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * Change a deal's stage. Posts the change into the record room, and a win into #wins —
+ * Change a deal's stage. Posts the change into its deal chat, and a win into #wins —
  * the same thing a CRM workflow's "Post to team chat" step does.
  */
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
