@@ -1,0 +1,31 @@
+{
+  "name": "bigmouth-team-chat",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "predev": "node --import tsx src/db/migrate.ts",
+    "dev": "next dev -p 3100",
+    "prebuild": "node --import tsx src/db/migrate.ts",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "db:generate": "drizzle-kit generate",
+    "db:reset": "node --import tsx src/db/migrate.ts --reset",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "drizzle-orm": "^0.45.4",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}
