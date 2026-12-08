@@ -3,8 +3,9 @@ import path from 'node:path';
 import { createClient, type Client } from '@libsql/client';
 import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import * as schema from './schema';
+import { databaseUrl } from './url';
 
-export const DATABASE_URL = process.env.DATABASE_URL ?? 'file:./data/bigmouth.db';
+export const DATABASE_URL = databaseUrl();
 
 function ensureDir(url: string) {
   if (!url.startsWith('file:')) return;
