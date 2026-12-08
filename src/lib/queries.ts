@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db, schema } from '@/db';
+import { activeCalls } from './calls';
 import { bus } from './events';
 import { HttpError } from './http';
 import type { Bootstrap, ChannelDTO, MessageDTO, RecordDTO, UserDTO } from './types';
@@ -11,7 +12,7 @@ const { users, records, channels, channelMembers, messages, reactions, savedMess
 
 /**
  * Who can see a chat: members of it, or anyone for a public channel.
- * Record rooms use membership, which mirrors who can see the record in the CRM.
+ * Deal and client chats use membership, which mirrors who can see the record in the CRM.
  */
 export async function getChannelFor(userId: string, channelId: string) {
   const ch = await db.query.channels.findFirst({ where: eq(channels.id, channelId) });
@@ -104,7 +105,8 @@ export async function bootstrap(userId: string): Promise<Bootstrap> {
     listChannels(userId),
     db.all<{ n: number }>(sql`select count(*) as n from saved_messages s join messages m on m.id = s.message_id where s.user_id = ${userId} and m.deleted_at is null`),
   ]);
-  return { me: userId, users: u, records: r, channels: c, savedCount: Number(saved[0]?.n ?? 0) };
+  const calls = await activeCalls(c.map(x => x.id));
+  return { me: userId, users: u, records: r, channels: c, calls, savedCount: Number(saved[0]?.n ?? 0) };
 }
 
 /* ---------- messages ---------- */
@@ -183,7 +185,7 @@ export async function createMessage(input: {
   channelId: string;
   authorId: string;
   body?: string;
-  kind?: 'text' | 'stage' | 'ask';
+  kind?: 'text' | 'stage' | 'ask' | 'call';
   parentId?: string | null;
   meta?: MessageRow['meta'];
   marks?: MessageRow['marks'];
