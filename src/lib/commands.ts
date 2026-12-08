@@ -25,7 +25,7 @@ export async function runCommand(userId: string, channel: Channel, text: string)
   const arg = m[2].trim();
   const record = channel.recordId ? await db.query.records.findFirst({ where: eq(schema.records.id, channel.recordId) }) : undefined;
   const needRecord = () => {
-    throw new HttpError(400, `/${cmd} works in record rooms. Open a deal, contact or company room first.`);
+    throw new HttpError(400, `/${cmd} works in deal and client chats. Open a deal, contact or company chat first.`);
   };
 
   switch (cmd) {
